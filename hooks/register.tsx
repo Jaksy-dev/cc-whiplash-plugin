@@ -18,10 +18,10 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 // a terminal that can't keep up skips frames instead of playing slow.
 const FPS = 30000 / 1001
 // Bump the tag when the clip changes: a new name is downloaded once.
-const MEDIA_TAG = 'media-v1'
+const MEDIA_TAG = 'media-v2'
 const MEDIA_URL = `https://github.com/Jaksy-dev/cc-whiplash-plugin/releases/download/${MEDIA_TAG}/whiplash-media.tar.gz`
-const FRAME_COUNT = 479
-// PNG frames: frames/001.png .. 479.png, 960x402 (2.39:1).
+const FRAME_COUNT = 193
+// PNG frames: frames/001.png .. 193.png, 960x402 (2.39:1).
 const PNG_WIDTH = 960
 const PNG_HEIGHT = 402
 // Character-video source pixels.
@@ -208,7 +208,7 @@ function pngPath($: EngineInterface, index: number): string {
   return `${player.media}/frames/${String(index + 1).padStart(3, '0')}.png`
 }
 
-// The PNG bytes of one frame, kept once read (479 frames, ~75 MB).
+// The PNG bytes of one frame, kept once read (193 frames, ~33 MB).
 async function pngBytes($: EngineInterface, index: number): Promise<string> {
   const cached = player.pngs.get(index)
   if (cached !== undefined) return cached
@@ -232,7 +232,7 @@ async function fetchMedia($: EngineInterface): Promise<string> {
   const dir = `${data}/${MEDIA_TAG}`
   const done = `${dir}/.complete`
   if (await $.fs.exists(done)) return dir
-  $.ui.log(`whiplash: downloading the clip (~100 MB, once) to ${dir}`)
+  $.ui.log(`whiplash: downloading the clip (~35 MB, once) to ${dir}`)
   const archive = `${data}/${MEDIA_TAG}.tar.gz`
   await $.fs.write(`${dir}/.unpacking`, '') // makes the folder for tar
   await run($, ['curl', '-fsSL', '--retry', '2', '-o', archive, MEDIA_URL])

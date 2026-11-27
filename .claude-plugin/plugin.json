@@ -1,6 +1,6 @@
 {
   "name": "whiplash",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Plays a looping video under the spinner while Claude is thinking",
   "userConfig": {
     "style": {

@@ -1,0 +1,2 @@
+# cc-whiplash-plugin
+DON'T SLOW DOWN! PICK IT UP! FASTER! FASTER! FASTER!

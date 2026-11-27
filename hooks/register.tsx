@@ -1,10 +1,14 @@
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-// Plays whiplash-short.mp4 on a loop under the thinking spinner.
+// Plays a clip from Whiplash on a loop under the thinking spinner.
+//
+// The media is not in the repo: the first session downloads it from the
+// GitHub release MEDIA_TAG into the plugin's data folder (curl + tar), and a
+// checkout with its own media/ folder (development) uses that instead.
 //
 // Terminals with inline images (kitty, Ghostty; iTerm2 3.5+ and tmux with
-// passthrough, by bytes) get real pictures: the PNG frames in media/frames.
-// Every other terminal gets a character video from media/short.rgb (raw rgb24,
+// passthrough, by bytes) get real pictures: the PNG frames in frames/.
+// Every other terminal gets a character video from short.rgb (raw rgb24,
 // RAW_WIDTH x RAW_HEIGHT pixels a frame), drawn as 'quadrant' cells (2x2
 // pixels split into the two colours that fit best) or 'half' cells (upper-half
 // block, 1x2 pixels). If a terminal turns out not to draw images, the mod
@@ -13,8 +17,11 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 // The clip's own rate (NTSC 29.97 fps); frames are picked by elapsed time, so
 // a terminal that can't keep up skips frames instead of playing slow.
 const FPS = 30000 / 1001
-const FRAME_COUNT = 164
-// PNG frames: media/frames/001.png .. 164.png, 960x402 (2.39:1).
+// Bump the tag when the clip changes: a new name is downloaded once.
+const MEDIA_TAG = 'media-v1'
+const MEDIA_URL = `https://github.com/Jaksy-dev/cc-whiplash-plugin/releases/download/${MEDIA_TAG}/whiplash-media.tar.gz`
+const FRAME_COUNT = 479
+// PNG frames: frames/001.png .. 479.png, 960x402 (2.39:1).
 const PNG_WIDTH = 960
 const PNG_HEIGHT = 402
 // Character-video source pixels.
@@ -38,6 +45,9 @@ type Mode = 'file' | 'bytes' | 'raster'
 
 // Playback state lives in the module: a reload simply restarts the clip.
 const player = {
+  // The folder holding frames/ and short.rgb, once it is there.
+  media: null as string | null,
+  fetching: null as Promise<string> | null,
   mode: 'raster' as Mode,
   style: 'quadrant' as 'quadrant' | 'half',
   frames: null as Uint8Array | null,
@@ -177,7 +187,7 @@ function cellsFor(data: Uint8Array, index: number, columns: number, rows: number
 }
 
 async function readFrames($: EngineInterface): Promise<Uint8Array> {
-  const path = `${$.plugin.root}/media/short.rgb`
+  const path = `${player.media}/short.rgb`
   const { size } = await $.fs.stat(path)
   const all = new Uint8Array(size)
   const chunk = 4 * 1024 * 1024 - ((4 * 1024 * 1024) % FRAME_BYTES)
@@ -195,16 +205,55 @@ function loadRaster($: EngineInterface): Promise<Uint8Array> {
 }
 
 function pngPath($: EngineInterface, index: number): string {
-  return `${$.plugin.root}/media/frames/${String(index + 1).padStart(3, '0')}.png`
+  return `${player.media}/frames/${String(index + 1).padStart(3, '0')}.png`
 }
 
-// The PNG bytes of one frame, kept once read (164 frames, ~25 MB).
+// The PNG bytes of one frame, kept once read (479 frames, ~75 MB).
 async function pngBytes($: EngineInterface, index: number): Promise<string> {
   const cached = player.pngs.get(index)
   if (cached !== undefined) return cached
   const { base64 } = await $.fs.read(pngPath($, index), { as: 'bytes' })
   player.pngs.set(index, base64)
   return base64
+}
+
+async function run($: EngineInterface, argv: string[]) {
+  const { exitCode, stderr } = await $.process.run(argv, { timeoutMs: 10 * 60 * 1000 })
+  if (exitCode !== 0) throw new Error(`${argv[0]} exited ${exitCode}: ${stderr.trim()}`)
+}
+
+// Where the media is: the checkout's media/ when it has one, else the data
+// folder's copy, downloaded and unpacked the first time.
+async function fetchMedia($: EngineInterface): Promise<string> {
+  const local = `${$.plugin.root}/media`
+  if (await $.fs.exists(`${local}/short.rgb`)) return local
+  const data = (await $.process.hookEnv()).CLAUDE_PLUGIN_DATA
+  if (!data) throw new Error('no plugin data folder')
+  const dir = `${data}/${MEDIA_TAG}`
+  const done = `${dir}/.complete`
+  if (await $.fs.exists(done)) return dir
+  $.ui.log(`whiplash: downloading the clip (~100 MB, once) to ${dir}`)
+  const archive = `${data}/${MEDIA_TAG}.tar.gz`
+  await $.fs.write(`${dir}/.unpacking`, '') // makes the folder for tar
+  await run($, ['curl', '-fsSL', '--retry', '2', '-o', archive, MEDIA_URL])
+  await run($, ['tar', '-xzf', archive, '-C', dir])
+  await $.fs.write(archive, '') // no delete call: empty it instead
+  await $.fs.write(done, MEDIA_TAG)
+  $.ui.log('whiplash: clip ready')
+  return dir
+}
+
+// Starts the download once a session; a failure waits for the next session.
+function ensureMedia($: EngineInterface) {
+  if (player.fetching !== null) return
+  player.fetching = fetchMedia($).then(async dir => {
+    player.media = dir
+    if (player.mode === 'raster') await loadRaster($)
+    return dir
+  })
+  player.fetching
+    .then(() => $.ui.invalidate('ui.render'))
+    .catch(err => $.ui.log(`whiplash: no clip this session: ${err}`))
 }
 
 // Which way to draw, from what the environment says about the terminal.
@@ -252,7 +301,7 @@ function fallBack($: EngineInterface, deny: string) {
   for (const id of [...player.timers.keys()]) stop(id)
   loadRaster($)
     .then(() => $.ui.invalidate('ui.render'))
-    .catch(err => $.ui.log(`whiplash: could not load media/short.rgb: ${err}`))
+    .catch(err => $.ui.log(`whiplash: could not load short.rgb: ${err}`))
 }
 
 function play($: EngineInterface, requestId: string) {
@@ -309,10 +358,9 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     player.mode = await detectMode($)
-    // Read the character frames up front so the first spinner plays at once.
-    if (player.mode === 'raster') {
-      loadRaster($).catch(err => $.ui.log(`whiplash: could not load media/short.rgb: ${err}`))
-    }
+    // Fetch (first time) and read the media up front so the first spinner
+    // plays at once.
+    ensureMedia($)
     return next(e)
   })
 
@@ -325,8 +373,14 @@ export const register: Register = (on, options) => {
     if (e.surface !== 'terminal') return next(e)
     const { Box, Raster, Image } = $.ui.resolve(e)
     const line = await next(e)
+    // Until the media is there (downloading, or it failed): the plain spinner.
+    if (player.media === null) {
+      ensureMedia($)
+      return line
+    }
     if (player.mode === 'raster') {
-      const data = player.frames ?? (await loadRaster($))
+      const data = player.frames
+      if (data === null) return line
       const { columns, rows } = sizeFor(e.viewport, MAX_RASTER_COLUMNS)
       player.columns = columns
       player.rows = rows

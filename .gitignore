@@ -1,0 +1,5 @@
+# Source video cuts (not shipped)
+*.mp4
+*.webm
+# Media ships as a GitHub release asset (see MEDIA_TAG in hooks/register.tsx)
+media/

@@ -1,0 +1,17 @@
+{
+  "name": "whiplash",
+  "version": "0.1.0",
+  "description": "Plays a looping video under the spinner while Claude is thinking",
+  "userConfig": {
+    "style": {
+      "type": "string",
+      "title": "Fallback style",
+      "description": "For terminals without inline images. quadrant: sharper (2x2 pixels per character, fewer colours); half: smoother colours (1x2 pixels per character)",
+      "default": "quadrant",
+      "options": [
+        "quadrant",
+        "half"
+      ]
+    }
+  }
+}

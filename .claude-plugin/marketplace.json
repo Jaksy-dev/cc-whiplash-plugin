@@ -1,0 +1,5 @@
+{
+  "name": "cc-whiplash-plugin",
+  "owner": { "name": "Jaksy-dev" },
+  "plugins": [{ "name": "whiplash", "source": "./" }]
+}

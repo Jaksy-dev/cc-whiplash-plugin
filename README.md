@@ -1,8 +1,10 @@
 # cc-whiplash-plugin
 DON'T SLOW DOWN! PICK IT UP! FASTER! FASTER! FASTER!
 
+![whiplash](whiplash-milesteller.gif)
+
 A Claude Code plugin that plays a short looping video under the spinner while
-Claude is thinking. Silent, 15 fps, 6 seconds on loop.
+Claude is thinking. Silent, at the clip's native 29.97 fps, 5.5 seconds on loop.
 
 ## Install
 
@@ -48,10 +50,10 @@ In `/config`, **Fallback style** (only for terminals without images):
 ## Changing the clip
 
 The frames are pre-decoded with ffmpeg. To use another clip, re-run these and
-update `FRAME_COUNT` and the size constants in `hooks/register.tsx` if they
+update `FPS`, `FRAME_COUNT` and the size constants in `hooks/register.tsx` if they
 change:
 
 ```sh
-ffmpeg -i clip.mp4 -an -vf "fps=15,scale=960:402:flags=lanczos" media/frames/%03d.png
-ffmpeg -i clip.mp4 -an -vf "fps=15,scale=256:108:flags=area" -pix_fmt rgb24 -f rawvideo media/short.rgb
+ffmpeg -i clip.mp4 -an -vf "crop=1920:800:0:140,scale=960:402:flags=lanczos" -fps_mode passthrough media/frames/%03d.png
+ffmpeg -i clip.mp4 -an -vf "crop=1920:800:0:140,scale=256:108:flags=area" -fps_mode passthrough -pix_fmt rgb24 -f rawvideo media/short.rgb
 ```

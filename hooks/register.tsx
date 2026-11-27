@@ -10,9 +10,11 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 // block, 1x2 pixels). If a terminal turns out not to draw images, the mod
 // drops to the character video by itself.
 
-const FPS = 15
-const FRAME_COUNT = 92
-// PNG frames: media/frames/001.png .. 092.png, 960x402 (2.39:1).
+// The clip's own rate (NTSC 29.97 fps); frames are picked by elapsed time, so
+// a terminal that can't keep up skips frames instead of playing slow.
+const FPS = 30000 / 1001
+const FRAME_COUNT = 164
+// PNG frames: media/frames/001.png .. 164.png, 960x402 (2.39:1).
 const PNG_WIDTH = 960
 const PNG_HEIGHT = 402
 // Character-video source pixels.
@@ -196,7 +198,7 @@ function pngPath($: EngineInterface, index: number): string {
   return `${$.plugin.root}/media/frames/${String(index + 1).padStart(3, '0')}.png`
 }
 
-// The PNG bytes of one frame, kept once read (92 frames, ~14 MB).
+// The PNG bytes of one frame, kept once read (164 frames, ~25 MB).
 async function pngBytes($: EngineInterface, index: number): Promise<string> {
   const cached = player.pngs.get(index)
   if (cached !== undefined) return cached
@@ -257,6 +259,7 @@ function play($: EngineInterface, requestId: string) {
   if (player.timers.has(requestId)) return
   let isBusy = false
   let misses = 0
+  let start: number | undefined
   const timer = $.clock.every(Math.round(1000 / FPS), async () => {
     if (isBusy) return
     const mode = player.mode
@@ -264,7 +267,10 @@ function play($: EngineInterface, requestId: string) {
     if (mode === 'raster' && frames === null) return
     isBusy = true
     try {
-      const next = (player.frame + 1) % FRAME_COUNT
+      const now = await $.clock.now()
+      start ??= now - player.frame * (1000 / FPS)
+      const next = Math.floor(((now - start) * FPS) / 1000) % FRAME_COUNT
+      if (next === player.frame) return
       const { deny } = mode === 'raster'
         ? await $.ui.blit({
             requestId,
